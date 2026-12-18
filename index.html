@@ -244,7 +244,7 @@ $('#calBtn').onclick = () => {
 };
 
 // ---------- Entrada por texto / voz ----------
-function handle(text) { text = text.trim(); if (!text) return; $('#txt').value = ''; syncGo(); openForm(parseTarea(text), text); }
+function handle(text) { text = fix(text); if (!text) return; $('#txt').value = ''; syncGo(); openForm(parseTarea(text), text); }
 const syncGo = () => $('#go').classList.toggle('hide', !$('#txt').value.trim());
 $('#txt').addEventListener('input', syncGo);
 $('#txt').addEventListener('keydown', e => { if (e.key === 'Enter') handle($('#txt').value); });
