@@ -1,0 +1,287 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0b1f4d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<title>Mis Tareas</title>
+<style>
+:root{--bg:#0b1f4d;--card:#132a63;--card2:#1b3577;--mint:#3ce0b0;--txt:#fff;--mut:#9fb0d8;--red:#ff6b6b}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;background:var(--bg);color:var(--txt);font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(14px + env(safe-area-inset-top)) 16px 8px;display:flex;align-items:center;gap:10px}
+header h1{font-size:22px;margin:0;flex:1}
+header small{display:block;color:var(--mut);font-weight:400;font-size:13px;margin-top:2px}
+.icon-btn{background:var(--card);border:0;color:var(--txt);width:42px;height:42px;border-radius:12px;font-size:19px}
+nav{display:flex;gap:8px;padding:4px 16px 10px;position:sticky;top:calc(64px + env(safe-area-inset-top));background:var(--bg);z-index:4}
+nav button{flex:1;padding:10px;border-radius:12px;border:0;background:var(--card);color:var(--mut);font-weight:600;font-size:15px}
+nav button.on{background:var(--mint);color:var(--bg)}
+main{padding:0 16px 150px}
+h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mint);margin:18px 0 8px}
+.item{display:flex;align-items:center;gap:12px;background:var(--card);border-radius:14px;padding:12px 14px;margin-bottom:8px}
+.item .chk{width:26px;height:26px;border-radius:50%;border:2px solid var(--mint);flex:none;display:grid;place-items:center;background:none;color:var(--bg);font-size:15px;padding:0}
+.item.done .chk{background:var(--mint)}
+.item.done .t{text-decoration:line-through;opacity:.5}
+.item .body{flex:1;min-width:0}
+.item .t{font-size:16px;font-weight:600;overflow-wrap:anywhere}
+.item .m{font-size:13px;color:var(--mut);margin-top:2px}
+.item .hr{font-weight:700;color:var(--mint);font-size:15px;flex:none}
+.item.late .hr{color:var(--red)}
+.empty{color:var(--mut);text-align:center;margin-top:50px;line-height:1.5}
+.composer{position:fixed;left:0;right:0;bottom:0;background:linear-gradient(transparent,var(--bg) 25%);padding:20px 12px calc(14px + env(safe-area-inset-bottom));display:flex;gap:8px;align-items:center}
+.composer input{flex:1;min-width:0;height:52px;border-radius:26px;border:0;background:var(--card2);color:var(--txt);padding:0 18px;font-size:16px}
+.composer input::placeholder{color:var(--mut)}
+#mic{width:64px;height:64px;border-radius:50%;border:0;background:var(--mint);color:var(--bg);font-size:28px;flex:none;box-shadow:0 4px 18px #0006}
+#mic.on{background:var(--red);color:#fff;animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.08)}}
+#go{width:52px;height:52px;border-radius:50%;border:0;background:var(--card2);color:var(--mint);font-size:22px;flex:none}
+dialog{border:0;border-radius:20px;background:var(--card);color:var(--txt);width:min(94vw,460px);padding:18px}
+dialog::backdrop{background:#000a}
+dialog h3{margin:0 0 4px}
+.heard{font-size:13px;color:var(--mut);font-style:italic;margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--mut);margin:12px 0 5px}
+dialog input,dialog select{width:100%;height:46px;border-radius:12px;border:0;background:var(--card2);color:var(--txt);padding:0 12px;font-size:16px;color-scheme:dark}
+.days{display:flex;gap:5px}
+.days button{flex:1;height:40px;border-radius:10px;border:0;background:var(--card2);color:var(--mut);font-weight:600;padding:0}
+.days button.on{background:var(--mint);color:var(--bg)}
+.row{display:flex;gap:8px;margin-top:18px;flex-wrap:wrap}
+.row button{flex:1;height:46px;border-radius:12px;border:0;font-weight:700;font-size:15px;padding:0 10px}
+.pri{background:var(--mint);color:var(--bg)}
+.sec{background:var(--card2);color:var(--txt)}
+.del{background:none;color:var(--red);flex:0 0 auto!important}
+.cal{width:100%;margin-top:10px;height:44px;border-radius:12px;border:1px solid var(--mint);background:none;color:var(--mint);font-weight:600;font-size:14px}
+#toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translate(-50%,-150%);background:var(--mint);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:600;z-index:99;transition:.3s;max-width:92vw;text-align:center}
+#toast.show{transform:translate(-50%,0)}
+.hide{display:none!important}
+</style>
+</head>
+<body>
+<header>
+  <h1>Mis tareas<small id="fecha"></small></h1>
+  <button class="icon-btn" id="bell" title="Notificaciones">🔕</button>
+</header>
+<nav>
+  <button data-v="hoy" class="on">Hoy</button>
+  <button data-v="todas">Todas</button>
+</nav>
+<main id="list"></main>
+
+<div class="composer">
+  <input id="txt" placeholder="Escribí o tocá el micrófono…" enterkeyhint="send">
+  <button id="go" class="hide" aria-label="Crear">➤</button>
+  <button id="mic" aria-label="Dictar">🎤</button>
+</div>
+
+<dialog id="dlg">
+  <h3 id="dlgT">Nueva tarea</h3>
+  <div class="heard" id="heard"></div>
+  <label>Tarea</label>
+  <input id="fTitle">
+  <label>Repetir</label>
+  <select id="fRep">
+    <option value="none">Una sola vez</option>
+    <option value="daily">Todos los días</option>
+    <option value="weekly">Algunos días de la semana</option>
+  </select>
+  <div id="wDays"><label>Días</label><div class="days" id="days"></div></div>
+  <div id="wDate"><label>Fecha (vacío = sin fecha)</label><input type="date" id="fDate"></div>
+  <label>Hora de alerta (opcional)</label>
+  <input type="time" id="fTime">
+  <button class="cal" id="calBtn">📅 Agregar a Google Calendar (alarma segura)</button>
+  <div class="row">
+    <button class="del hide" id="delBtn">Eliminar</button>
+    <button class="sec" id="cancelBtn">Cancelar</button>
+    <button class="pri" id="saveBtn">Guardar</button>
+  </div>
+</dialog>
+<div id="toast"></div>
+
+<script src="parser.js"></script>
+<script>
+const $ = s => document.querySelector(s);
+const KEY = 'mis-tareas-v1', NKEY = 'mis-tareas-notif';
+let tasks = []; try { tasks = JSON.parse(localStorage.getItem(KEY) || '[]'); } catch (e) {}
+const save = () => localStorage.setItem(KEY, JSON.stringify(tasks));
+const pad = n => String(n).padStart(2, '0');
+const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const today = () => ymd(new Date());
+const DN = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
+const ORDER = [1, 2, 3, 4, 5, 6, 0];
+let view = 'hoy', editing = null, form = null;
+
+function toast(msg, ms = 2800) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); }
+const fmtDate = s => { const d = new Date(s + 'T12:00'); const diff = Math.round((new Date(s + 'T00:00') - new Date(today() + 'T00:00')) / 864e5);
+  if (diff === 0) return 'Hoy'; if (diff === 1) return 'Mañana'; if (diff === -1) return 'Ayer';
+  return `${DN[d.getDay()]} ${d.getDate()}/${d.getMonth() + 1}`; };
+function desc(t) {
+  if (t.repeat === 'daily') return 'Todos los días';
+  if (t.repeat === 'weekly') return t.days.length === 5 && !t.days.includes(0) && !t.days.includes(6) ? 'Lunes a viernes' : 'Cada ' + t.days.map(d => DN[d]).join(', ');
+  return t.date ? fmtDate(t.date) : 'Sin fecha';
+}
+const occurs = (t, s) => t.repeat === 'daily' ? true : t.repeat === 'weekly' ? t.days.includes(new Date(s + 'T12:00').getDay()) : t.date === s;
+const isDone = (t, s) => t.repeat === 'none' ? !!t.done : (t.doneDates || []).includes(s);
+const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
+const tMin = t => t.time ? +t.time.slice(0, 2) * 60 + +t.time.slice(3) : 9999;
+function nextDate(t) {
+  if (t.repeat === 'none') return t.date;
+  for (let i = 0; i < 8; i++) { const d = new Date(); d.setDate(d.getDate() + i); const s = ymd(d);
+    if (occurs(t, s) && !(i === 0 && t.time && tMin(t) < nowMin())) return s; }
+  return today();
+}
+
+// ---------- Render ----------
+function itemHTML(t, s, showDesc) {
+  const done = isDone(t, s), late = !done && s && (s < today() || (s === today() && t.time && tMin(t) < nowMin()));
+  return `<div class="item ${done ? 'done' : ''} ${late ? 'late' : ''}" data-id="${t.id}" data-d="${s || ''}">
+    <button class="chk" data-chk>${done ? '✓' : ''}</button>
+    <div class="body"><div class="t">${esc(t.title)}</div>${showDesc ? `<div class="m">${desc(t)}${t.repeat !== 'none' ? ' · 🔁' : ''}</div>` : ''}</div>
+    ${t.time ? `<div class="hr">${t.time}</div>` : ''}</div>`;
+}
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+function render() {
+  const d = new Date(); $('#fecha').textContent = d.toLocaleDateString('es-UY', { weekday: 'long', day: 'numeric', month: 'long' });
+  const s = today(); let h = '';
+  if (view === 'hoy') {
+    const late = tasks.filter(t => t.repeat === 'none' && t.date && t.date < s && !t.done).sort((a, b) => a.date.localeCompare(b.date));
+    const hoy = tasks.filter(t => occurs(t, s)).sort((a, b) => tMin(a) - tMin(b));
+    const pend = tasks.filter(t => t.repeat === 'none' && !t.date && (!t.done || t.doneAt === s));
+    if (late.length) h += '<h2>Atrasadas</h2>' + late.map(t => itemHTML(t, t.date, true)).join('');
+    if (hoy.length) h += '<h2>Hoy</h2>' + hoy.map(t => itemHTML(t, s, t.repeat !== 'none')).join('');
+    if (pend.length) h += '<h2>Pendientes sin fecha</h2>' + pend.map(t => itemHTML(t, '', false)).join('');
+    if (!h) h = `<div class="empty">Nada para hoy 🙌<br>Tocá 🎤 y decí algo como:<br><b>“Contar bolsas todos los martes a las 14”</b></div>`;
+  } else {
+    const rec = tasks.filter(t => t.repeat !== 'none').sort((a, b) => tMin(a) - tMin(b));
+    const prog = tasks.filter(t => t.repeat === 'none' && t.date && !t.done).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
+    const sin = tasks.filter(t => t.repeat === 'none' && !t.date && !t.done);
+    const hech = tasks.filter(t => t.repeat === 'none' && t.done).slice(-15).reverse();
+    if (rec.length) h += '<h2>Recurrentes</h2>' + rec.map(t => itemHTML(t, nextDate(t), true)).join('');
+    if (prog.length) h += '<h2>Programadas</h2>' + prog.map(t => itemHTML(t, t.date, true)).join('');
+    if (sin.length) h += '<h2>Sin fecha</h2>' + sin.map(t => itemHTML(t, '', false)).join('');
+    if (hech.length) h += '<h2>Completadas</h2>' + hech.map(t => itemHTML(t, t.date || '', true)).join('');
+    if (!h) h = '<div class="empty">Todavía no hay tareas.</div>';
+  }
+  $('#list').innerHTML = h;
+}
+$('#list').addEventListener('click', e => {
+  const it = e.target.closest('.item'); if (!it) return;
+  const t = tasks.find(x => x.id === it.dataset.id); if (!t) return;
+  if (e.target.closest('[data-chk]')) {
+    const s = t.repeat === 'none' ? null : (it.dataset.d || today());
+    if (t.repeat === 'none') { t.done = !t.done; t.doneAt = t.done ? today() : null; }
+    else { t.doneDates = t.doneDates || []; const i = t.doneDates.indexOf(s); i >= 0 ? t.doneDates.splice(i, 1) : t.doneDates.push(s); t.doneDates = t.doneDates.slice(-60); }
+    if (navigator.vibrate) navigator.vibrate(30);
+    save(); render();
+  } else openForm(t);
+});
+document.querySelectorAll('nav button').forEach(b => b.onclick = () => { view = b.dataset.v; document.querySelectorAll('nav button').forEach(x => x.classList.toggle('on', x === b)); render(); });
+
+// ---------- Formulario ----------
+$('#days').innerHTML = ORDER.map(d => `<button data-d="${d}">${DN[d].slice(0, 2)}</button>`).join('');
+$('#days').onclick = e => { const b = e.target.closest('button'); if (!b) return; const d = +b.dataset.d; const i = form.days.indexOf(d); i >= 0 ? form.days.splice(i, 1) : form.days.push(d); syncForm(); };
+$('#fRep').onchange = () => { form.repeat = $('#fRep').value; if (form.repeat === 'weekly' && !form.days.length) form.days = [new Date().getDay()]; syncForm(); };
+function syncForm() {
+  $('#wDays').classList.toggle('hide', form.repeat !== 'weekly');
+  $('#wDate').classList.toggle('hide', form.repeat !== 'none');
+  $('#days').querySelectorAll('button').forEach(b => b.classList.toggle('on', form.days.includes(+b.dataset.d)));
+}
+function openForm(t, heard) {
+  editing = t && t.id ? t : null;
+  form = { title: '', repeat: 'none', days: [], date: null, time: null, ...(t || {}) }; form.days = [...(form.days || [])];
+  $('#dlgT').textContent = editing ? 'Editar tarea' : 'Nueva tarea';
+  $('#heard').textContent = heard ? `“${heard}”` : ''; $('#heard').classList.toggle('hide', !heard);
+  $('#fTitle').value = form.title; $('#fRep').value = form.repeat; $('#fDate').value = form.date || ''; $('#fTime').value = form.time || '';
+  $('#delBtn').classList.toggle('hide', !editing);
+  syncForm(); $('#dlg').showModal();
+}
+function readForm() {
+  form.title = $('#fTitle').value.trim(); form.repeat = $('#fRep').value; form.date = form.repeat === 'none' ? ($('#fDate').value || null) : null;
+  form.time = $('#fTime').value || null; if (form.repeat !== 'weekly') form.days = [];
+  form.days.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
+}
+$('#saveBtn').onclick = () => {
+  readForm(); if (!form.title) return toast('Poné un nombre a la tarea');
+  if (form.repeat === 'weekly' && !form.days.length) return toast('Elegí al menos un día');
+  if (editing) Object.assign(editing, form); else tasks.push({ ...form, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created: today(), done: false, doneDates: [] });
+  save(); $('#dlg').close(); render();
+  toast(`✓ ${form.title} · ${desc(form)}${form.time ? ' ' + form.time : ''}`);
+  if (form.time && 'Notification' in window && Notification.permission === 'default') askNotif();
+};
+$('#cancelBtn').onclick = () => $('#dlg').close();
+$('#delBtn').onclick = () => { if (!confirm('¿Eliminar esta tarea?')) return; tasks = tasks.filter(x => x !== editing); save(); $('#dlg').close(); render(); };
+$('#calBtn').onclick = () => {
+  readForm(); if (!form.title) return toast('Poné un nombre primero');
+  const s = nextDate(form) || today(), d = s.replace(/-/g, '');
+  let dates;
+  if (form.time) { const st = form.time.replace(':', '') + '00'; const [h, m] = form.time.split(':').map(Number); const e = new Date(2000, 0, 1, h, m + 15);
+    dates = `${d}T${st}/${d}T${pad(e.getHours())}${pad(e.getMinutes())}00`; }
+  else { const n = new Date(s + 'T12:00'); n.setDate(n.getDate() + 1); dates = `${d}/${ymd(n).replace(/-/g, '')}`; }
+  const BY = ['SU', 'MO', 'TU', 'WE', 'TH', 'FR', 'SA'];
+  const p = new URLSearchParams({ action: 'TEMPLATE', text: form.title, dates, ctz: 'America/Montevideo', details: 'Creado desde Mis Tareas' });
+  if (form.repeat === 'daily') p.set('recur', 'RRULE:FREQ=DAILY');
+  if (form.repeat === 'weekly') p.set('recur', 'RRULE:FREQ=WEEKLY;BYDAY=' + form.days.map(x => BY[x]).join(','));
+  window.open('https://calendar.google.com/calendar/render?' + p, '_blank');
+};
+
+// ---------- Entrada por texto / voz ----------
+function handle(text) { text = text.trim(); if (!text) return; $('#txt').value = ''; syncGo(); openForm(parseTarea(text), text); }
+const syncGo = () => $('#go').classList.toggle('hide', !$('#txt').value.trim());
+$('#txt').addEventListener('input', syncGo);
+$('#txt').addEventListener('keydown', e => { if (e.key === 'Enter') handle($('#txt').value); });
+$('#go').onclick = () => handle($('#txt').value);
+
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let rec = null, listening = false;
+$('#mic').onclick = () => {
+  if (!SR) { toast('Tu navegador no tiene dictado: usá el 🎤 del teclado'); $('#txt').focus(); return; }
+  if (listening) { rec.stop(); return; }
+  rec = new SR(); rec.lang = 'es-UY'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
+  let heard = '';
+  rec.onresult = e => { heard = [...e.results].map(r => r[0].transcript).join(''); $('#txt').value = heard; syncGo(); };
+  rec.onerror = e => { if (e.error === 'not-allowed') toast('Dale permiso al micrófono en el navegador'); else if (e.error !== 'no-speech' && e.error !== 'aborted') toast('Micrófono: ' + e.error); };
+  rec.onend = () => { listening = false; $('#mic').classList.remove('on'); $('#mic').textContent = '🎤'; if (heard.trim()) handle(heard); };
+  try { rec.start(); listening = true; $('#mic').classList.add('on'); $('#mic').textContent = '■'; if (navigator.vibrate) navigator.vibrate(40); } catch (e) { toast('No pude abrir el micrófono'); }
+};
+
+// ---------- Notificaciones ----------
+function bellIcon() { $('#bell').textContent = ('Notification' in window && Notification.permission === 'granted') ? '🔔' : '🔕'; }
+async function askNotif() {
+  if (!('Notification' in window)) return toast('Este navegador no soporta notificaciones');
+  const r = await Notification.requestPermission(); bellIcon();
+  toast(r === 'granted' ? 'Notificaciones activadas 🔔' : 'Sin permiso de notificaciones');
+}
+$('#bell').onclick = () => {
+  if ('Notification' in window && Notification.permission === 'granted')
+    toast('Te aviso a la hora con la app abierta o en segundo plano. Para alarma 100% segura usá “Agregar a Google Calendar”.', 6000);
+  else askNotif();
+};
+async function fire(t) {
+  const body = `${t.time} · ${desc(t)}`;
+  toast(`⏰ ${t.title}`, 8000); if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]);
+  if ('Notification' in window && Notification.permission === 'granted') {
+    const opt = { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: t.id + today(), vibrate: [300, 150, 300], requireInteraction: true };
+    try { const reg = await navigator.serviceWorker?.getRegistration(); reg ? reg.showNotification('⏰ ' + t.title, opt) : new Notification('⏰ ' + t.title, opt); } catch (e) {}
+  }
+}
+function tick() {
+  let sent = {}; try { sent = JSON.parse(localStorage.getItem(NKEY) || '{}'); } catch (e) {}
+  const s = today(), now = nowMin();
+  for (const t of tasks) {
+    if (!t.time || !occurs(t, s) || isDone(t, s)) continue;
+    const k = t.id + '|' + s, m = tMin(t);
+    if (now >= m && now - m <= 90 && !sent[k]) { sent[k] = 1; fire(t); }
+  }
+  for (const k in sent) if (!k.endsWith(s)) delete sent[k];
+  localStorage.setItem(NKEY, JSON.stringify(sent));
+}
+setInterval(() => { tick(); if (view === 'hoy') render(); }, 20000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { tick(); render(); } });
+
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(() => {});
+bellIcon(); render(); tick();
+</script>
+</body>
+</html>
