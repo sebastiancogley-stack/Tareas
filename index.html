@@ -29,6 +29,7 @@ h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mint
 .item .body{flex:1;min-width:0}
 .item .t{font-size:16px;font-weight:600;overflow-wrap:anywhere}
 .item .m{font-size:13px;color:var(--mut);margin-top:2px}
+.item .m.ok{color:var(--mint)}
 .item .hr{font-weight:700;color:var(--mint);font-size:15px;flex:none}
 .item.late .hr{color:var(--red)}
 .empty{color:var(--mut);text-align:center;margin-top:50px;line-height:1.5}
@@ -67,6 +68,7 @@ dialog input,dialog select{width:100%;height:46px;border-radius:12px;border:0;ba
 <nav>
   <button data-v="hoy" class="on">Hoy</button>
   <button data-v="todas">Todas</button>
+  <button data-v="hechas">Realizadas</button>
 </nav>
 <main id="list"></main>
 
@@ -123,7 +125,10 @@ function desc(t) {
   return t.date ? fmtDate(t.date) : 'Sin fecha';
 }
 const occurs = (t, s) => t.repeat === 'daily' ? true : t.repeat === 'weekly' ? t.days.includes(new Date(s + 'T12:00').getDay()) : t.date === s;
-const isDone = (t, s) => t.repeat === 'none' ? !!t.done : (t.doneDates || []).includes(s);
+const isDone = (t, s) => t.repeat === 'none' ? !!t.done : !!((t.doneLog || {})[s] || (t.doneDates || []).includes(s));
+const doneAt = (t, s) => t.repeat === 'none' ? t.doneAt : (t.doneLog || {})[s];
+const hhmm = iso => iso && iso.length > 10 ? new Date(iso).toTimeString().slice(0, 5) : '';
+function doneLabel(t, s) { const a = doneAt(t, s); if (!a) return '✓ Hecha'; const d = a.slice(0, 10); return `✓ Hecha ${d === today() ? 'hoy' : fmtDate(d).toLowerCase()}${hhmm(a) ? ' ' + hhmm(a) : ''}`; }
 const nowMin = () => { const d = new Date(); return d.getHours() * 60 + d.getMinutes(); };
 const tMin = t => t.time ? +t.time.slice(0, 2) * 60 + +t.time.slice(3) : 9999;
 function nextDate(t) {
@@ -138,7 +143,7 @@ function itemHTML(t, s, showDesc) {
   const done = isDone(t, s), late = !done && s && (s < today() || (s === today() && t.time && tMin(t) < nowMin()));
   return `<div class="item ${done ? 'done' : ''} ${late ? 'late' : ''}" data-id="${t.id}" data-d="${s || ''}">
     <button class="chk" data-chk>${done ? '✓' : ''}</button>
-    <div class="body"><div class="t">${esc(t.title)}</div>${showDesc ? `<div class="m">${desc(t)}${t.repeat !== 'none' ? ' · 🔁' : ''}</div>` : ''}</div>
+    <div class="body"><div class="t">${esc(t.title)}</div>${done ? `<div class="m ok">${doneLabel(t, s)}</div>` : showDesc ? `<div class="m">${desc(t)}${t.repeat !== 'none' ? ' · 🔁' : ''}</div>` : ''}</div>
     ${t.time ? `<div class="hr">${t.time}</div>` : ''}</div>`;
 }
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -148,11 +153,21 @@ function render() {
   if (view === 'hoy') {
     const late = tasks.filter(t => t.repeat === 'none' && t.date && t.date < s && !t.done).sort((a, b) => a.date.localeCompare(b.date));
     const hoy = tasks.filter(t => occurs(t, s)).sort((a, b) => tMin(a) - tMin(b));
-    const pend = tasks.filter(t => t.repeat === 'none' && !t.date && (!t.done || t.doneAt === s));
+    const pend = tasks.filter(t => t.repeat === 'none' && !t.date && (!t.done || (t.doneAt || '').slice(0, 10) === s));
     if (late.length) h += '<h2>Atrasadas</h2>' + late.map(t => itemHTML(t, t.date, true)).join('');
     if (hoy.length) h += '<h2>Hoy</h2>' + hoy.map(t => itemHTML(t, s, t.repeat !== 'none')).join('');
     if (pend.length) h += '<h2>Pendientes sin fecha</h2>' + pend.map(t => itemHTML(t, '', false)).join('');
     if (!h) h = `<div class="empty">Nada para hoy 🙌<br>Tocá 🎤 y decí algo como:<br><b>“Contar bolsas todos los martes a las 14”</b></div>`;
+  } else if (view === 'hechas') {
+    const log = [];
+    for (const t of tasks) {
+      if (t.repeat === 'none') { if (t.done) log.push({ t, s: t.date || '', at: t.doneAt || '' }); }
+      else { for (const [d, at] of Object.entries(t.doneLog || {})) log.push({ t, s: d, at }); for (const d of t.doneDates || []) if (!(t.doneLog || {})[d]) log.push({ t, s: d, at: d }); }
+    }
+    log.sort((a, b) => b.at.localeCompare(a.at));
+    let cur = null;
+    for (const e of log.slice(0, 200)) { const d = e.at.slice(0, 10) || 'Sin fecha'; if (d !== cur) { cur = d; h += `<h2>${d.length === 10 ? fmtDate(d) : d}</h2>`; } h += itemHTML(e.t, e.s, true); }
+    if (!h) h = '<div class="empty">Todavía no marcaste tareas como hechas.</div>';
   } else {
     const rec = tasks.filter(t => t.repeat !== 'none').sort((a, b) => tMin(a) - tMin(b));
     const prog = tasks.filter(t => t.repeat === 'none' && t.date && !t.done).sort((a, b) => (a.date + (a.time || '')).localeCompare(b.date + (b.time || '')));
@@ -171,8 +186,10 @@ $('#list').addEventListener('click', e => {
   const t = tasks.find(x => x.id === it.dataset.id); if (!t) return;
   if (e.target.closest('[data-chk]')) {
     const s = t.repeat === 'none' ? null : (it.dataset.d || today());
-    if (t.repeat === 'none') { t.done = !t.done; t.doneAt = t.done ? today() : null; }
-    else { t.doneDates = t.doneDates || []; const i = t.doneDates.indexOf(s); i >= 0 ? t.doneDates.splice(i, 1) : t.doneDates.push(s); t.doneDates = t.doneDates.slice(-60); }
+    const nowIso = new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 19);
+    if (t.repeat === 'none') { t.done = !t.done; t.doneAt = t.done ? nowIso : null; }
+    else { t.doneLog = t.doneLog || {}; t.doneDates = (t.doneDates || []).filter(x => x !== s);
+      if (t.doneLog[s]) delete t.doneLog[s]; else t.doneLog[s] = nowIso; }
     if (navigator.vibrate) navigator.vibrate(30);
     save(); render();
   } else openForm(t);
