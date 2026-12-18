@@ -251,17 +251,58 @@ $('#txt').addEventListener('keydown', e => { if (e.key === 'Enter') handle($('#t
 $('#go').onclick = () => handle($('#txt').value);
 
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
-let rec = null, listening = false;
+let rec = null, listening = false, silenceT = null, langIdx = 0;
+const LANGS = ['es-UY', 'es-AR', 'es-ES'];
+// Correcciones de palabras que el dictado suele confundir
+const FIX = [
+  [/\b(los|todos los|cada|de los|el|este)\s+(mates|martés|marte|mártes)\b/gi, '$1 martes'],
+  [/\b(los|todos los|cada)\s+(viernes|vierne)\b/gi, '$1 viernes'],
+  [/\b(\d{1,2})\s*(?:h|hs|hrs|horas)\.?\b/gi, '$1hs'],
+  [/\b(\d{1,2})\s*y\s*(\d{2})\b/g, '$1:$2'],
+  [/\bun\s+minutos\b/gi, 'un minuto'],
+  [/\brecuérdame\b/gi, 'recordame'],
+];
+const fix = s => FIX.reduce((a, [re, r]) => a.replace(re, r), s).replace(/\s+/g, ' ').trim();
+// De las alternativas que da el dictado, elige la que mejor se entiende como recordatorio
+function best(result) {
+  let top = null, topScore = -1;
+  for (let i = 0; i < result.length; i++) {
+    const txt = fix(result[i].transcript), p = parseTarea(txt);
+    const score = (result[i].confidence || 0.5) + (p.time ? 0.4 : 0) + (p.repeat !== 'none' || p.date ? 0.3 : 0) - i * 0.05;
+    if (score > topScore) { topScore = score; top = txt; }
+  }
+  return top || '';
+}
+function startRec() {
+  rec = new SR(); rec.lang = LANGS[langIdx]; rec.interimResults = true; rec.continuous = true; rec.maxAlternatives = 5;
+  let finals = [], interim = '';
+  const show = () => { $('#txt').value = fix([...finals, interim].join(' ')); syncGo(); };
+  const armSilence = () => { clearTimeout(silenceT); silenceT = setTimeout(() => rec && rec.stop(), 2500); };
+  rec.onresult = e => {
+    interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      if (e.results[i].isFinal) finals[i] = best(e.results[i]); else interim += e.results[i][0].transcript;
+    }
+    finals = finals.filter(Boolean); show(); armSilence();
+  };
+  rec.onerror = e => {
+    if (e.error === 'language-not-supported' && langIdx < LANGS.length - 1) { langIdx++; rec.onend = null; listening = false; return startRec(); }
+    if (e.error === 'not-allowed') toast('Dale permiso al micrófono en el navegador');
+    else if (e.error !== 'no-speech' && e.error !== 'aborted') toast('Micrófono: ' + e.error);
+  };
+  rec.onend = () => {
+    clearTimeout(silenceT); listening = false; $('#mic').classList.remove('on'); $('#mic').textContent = '🎤';
+    const heard = fix([...finals, interim].join(' ')); if (heard) handle(heard);
+  };
+  try { rec.start(); listening = true; $('#mic').classList.add('on'); $('#mic').textContent = '■'; $('#txt').value = ''; $('#txt').placeholder = 'Te escucho… (tocá ■ para terminar)'; if (navigator.vibrate) navigator.vibrate(40); armSilence(); setTimeout(armSilence, 0); }
+  catch (e) { toast('No pude abrir el micrófono'); }
+}
 $('#mic').onclick = () => {
   if (!SR) { toast('Tu navegador no tiene dictado: usá el 🎤 del teclado'); $('#txt').focus(); return; }
   if (listening) { rec.stop(); return; }
-  rec = new SR(); rec.lang = 'es-UY'; rec.interimResults = true; rec.continuous = false; rec.maxAlternatives = 1;
-  let heard = '';
-  rec.onresult = e => { heard = [...e.results].map(r => r[0].transcript).join(''); $('#txt').value = heard; syncGo(); };
-  rec.onerror = e => { if (e.error === 'not-allowed') toast('Dale permiso al micrófono en el navegador'); else if (e.error !== 'no-speech' && e.error !== 'aborted') toast('Micrófono: ' + e.error); };
-  rec.onend = () => { listening = false; $('#mic').classList.remove('on'); $('#mic').textContent = '🎤'; if (heard.trim()) handle(heard); };
-  try { rec.start(); listening = true; $('#mic').classList.add('on'); $('#mic').textContent = '■'; if (navigator.vibrate) navigator.vibrate(40); } catch (e) { toast('No pude abrir el micrófono'); }
+  startRec();
 };
+$('#txt').addEventListener('blur', () => { $('#txt').placeholder = 'Escribí o tocá el micrófono…'; });
 
 // ---------- Notificaciones ----------
 function bellIcon() { $('#bell').textContent = ('Notification' in window && Notification.permission === 'granted') ? '🔔' : '🔕'; }
