@@ -18,7 +18,7 @@ header h1{font-size:22px;margin:0;flex:1}
 header small{display:block;color:var(--mut);font-weight:400;font-size:13px;margin-top:2px}
 .icon-btn{background:var(--card);border:0;color:var(--txt);width:42px;height:42px;border-radius:12px;font-size:19px}
 nav{display:flex;gap:8px;padding:4px 16px 10px;position:sticky;top:calc(64px + env(safe-area-inset-top));background:var(--bg);z-index:4}
-nav button{flex:1;padding:10px;border-radius:12px;border:0;background:var(--card);color:var(--mut);font-weight:600;font-size:15px}
+nav button{flex:1;padding:10px 4px;border-radius:12px;border:0;background:var(--card);color:var(--mut);font-weight:600;font-size:15px}
 nav button.on{background:var(--mint);color:var(--bg)}
 main{padding:0 16px 150px}
 h2{font-size:13px;text-transform:uppercase;letter-spacing:.06em;color:var(--mint);margin:18px 0 8px}
@@ -55,6 +55,19 @@ dialog input,dialog select{width:100%;height:46px;border-radius:12px;border:0;ba
 .sec{background:var(--card2);color:var(--txt)}
 .del{background:none;color:var(--red);flex:0 0 auto!important}
 .cal{width:100%;margin-top:10px;height:44px;border-radius:12px;border:1px solid var(--mint);background:none;color:var(--mint);font-weight:600;font-size:14px}
+.chat{display:flex;flex-direction:column;gap:8px;padding-top:6px}
+.msg{max-width:84%;padding:9px 12px 6px;border-radius:16px;font-size:15.5px;line-height:1.38;overflow-wrap:anywhere}
+.msg .tx{white-space:pre-wrap}
+.msg.me{align-self:flex-end;background:#1f7a62;border-bottom-right-radius:4px}
+.msg.bot{align-self:flex-start;background:var(--card);border-bottom-left-radius:4px}
+.msg .at{display:block;text-align:right;font-size:11px;color:#ffffff8c;margin-top:3px}
+.msg .acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.msg .acts button{border:0;border-radius:10px;padding:7px 11px;background:var(--card2);color:var(--mint);font-weight:600;font-size:13px}
+.msg .tcard{background:var(--card2);border-radius:12px;padding:8px 10px;margin-top:6px;border-left:3px solid var(--mint)}
+.msg .tcard b{display:block}
+.msg .tcard small{color:var(--mut)}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0 2px}
+.chips button{border:1px solid var(--mint);background:none;color:var(--mint);border-radius:16px;padding:6px 12px;font-size:13px}
 #toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top));transform:translate(-50%,-150%);background:var(--mint);color:var(--bg);padding:12px 18px;border-radius:14px;font-weight:600;z-index:99;transition:.3s;max-width:92vw;text-align:center}
 #toast.show{transform:translate(-50%,0)}
 .hide{display:none!important}
@@ -66,7 +79,8 @@ dialog input,dialog select{width:100%;height:46px;border-radius:12px;border:0;ba
   <button class="icon-btn" id="bell" title="Notificaciones">🔕</button>
 </header>
 <nav>
-  <button data-v="hoy" class="on">Hoy</button>
+  <button data-v="chat" class="on">💬 Chat</button>
+  <button data-v="hoy">Hoy</button>
   <button data-v="todas">Todas</button>
   <button data-v="hechas">Realizadas</button>
 </nav>
@@ -113,7 +127,7 @@ const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())
 const today = () => ymd(new Date());
 const DN = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
 const ORDER = [1, 2, 3, 4, 5, 6, 0];
-let view = 'hoy', editing = null, form = null;
+let view = 'chat', editing = null, form = null;
 
 function toast(msg, ms = 2800) { const t = $('#toast'); t.textContent = msg; t.classList.add('show'); clearTimeout(t._h); t._h = setTimeout(() => t.classList.remove('show'), ms); }
 const fmtDate = s => { const d = new Date(s + 'T12:00'); const diff = Math.round((new Date(s + 'T00:00') - new Date(today() + 'T00:00')) / 864e5);
@@ -149,6 +163,7 @@ function itemHTML(t, s, showDesc) {
 const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 function render() {
   const d = new Date(); $('#fecha').textContent = d.toLocaleDateString('es-UY', { weekday: 'long', day: 'numeric', month: 'long' });
+  if (view === 'chat') return renderChat();
   const s = today(); let h = '';
   if (view === 'hoy') {
     const late = tasks.filter(t => t.repeat === 'none' && t.date && t.date < s && !t.done).sort((a, b) => a.date.localeCompare(b.date));
@@ -182,6 +197,7 @@ function render() {
   $('#list').innerHTML = h;
 }
 $('#list').addEventListener('click', e => {
+  const act = e.target.closest('[data-act]'); if (act) return chatAction(act.dataset.act, act.dataset.id, act.dataset.m);
   const it = e.target.closest('.item'); if (!it) return;
   const t = tasks.find(x => x.id === it.dataset.id); if (!t) return;
   if (e.target.closest('[data-chk]')) {
@@ -229,8 +245,8 @@ $('#saveBtn').onclick = () => {
 };
 $('#cancelBtn').onclick = () => $('#dlg').close();
 $('#delBtn').onclick = () => { if (!confirm('¿Eliminar esta tarea?')) return; tasks = tasks.filter(x => x !== editing); save(); $('#dlg').close(); render(); };
-$('#calBtn').onclick = () => {
-  readForm(); if (!form.title) return toast('Poné un nombre primero');
+$('#calBtn').onclick = () => { readForm(); if (!form.title) return toast('Poné un nombre primero'); openCal(form); };
+function openCal(form) {
   const s = nextDate(form) || today(), d = s.replace(/-/g, '');
   let dates;
   if (form.time) { const st = form.time.replace(':', '') + '00'; const [h, m] = form.time.split(':').map(Number); const e = new Date(2000, 0, 1, h, m + 15);
@@ -244,7 +260,7 @@ $('#calBtn').onclick = () => {
 };
 
 // ---------- Entrada por texto / voz ----------
-function handle(text) { text = fix(text); if (!text) return; $('#txt').value = ''; syncGo(); openForm(parseTarea(text), text); }
+function handle(text, voice) { text = fix(text); if (!text) return; $('#txt').value = ''; syncGo(); if (view !== 'chat') document.querySelector('nav button[data-v=chat]').click(); say('me', (voice ? '🎤 ' : '') + text); setTimeout(() => bot(text), 350); }
 const syncGo = () => $('#go').classList.toggle('hide', !$('#txt').value.trim());
 $('#txt').addEventListener('input', syncGo);
 $('#txt').addEventListener('keydown', e => { if (e.key === 'Enter') handle($('#txt').value); });
@@ -292,7 +308,7 @@ function startRec() {
   };
   rec.onend = () => {
     clearTimeout(silenceT); listening = false; $('#mic').classList.remove('on'); $('#mic').textContent = '🎤';
-    const heard = fix([...finals, interim].join(' ')); if (heard) handle(heard);
+    const heard = fix([...finals, interim].join(' ')); if (heard) handle(heard, true);
   };
   try { rec.start(); listening = true; $('#mic').classList.add('on'); $('#mic').textContent = '■'; $('#txt').value = ''; $('#txt').placeholder = 'Te escucho… (tocá ■ para terminar)'; if (navigator.vibrate) navigator.vibrate(40); armSilence(); setTimeout(armSilence, 0); }
   catch (e) { toast('No pude abrir el micrófono'); }
@@ -303,6 +319,102 @@ $('#mic').onclick = () => {
   startRec();
 };
 $('#txt').addEventListener('blur', () => { $('#txt').placeholder = 'Escribí o tocá el micrófono…'; });
+
+// ---------- Chat ----------
+const CKEY = 'mis-tareas-chat';
+let msgs = []; try { msgs = JSON.parse(localStorage.getItem(CKEY) || '[]'); } catch (e) {}
+const saveMsgs = () => { msgs = msgs.slice(-300); localStorage.setItem(CKEY, JSON.stringify(msgs)); };
+const nowIso = () => new Date(Date.now() - new Date().getTimezoneOffset() * 6e4).toISOString().slice(0, 19);
+function say(from, text, extra = {}) { msgs.push({ id: Date.now().toString(36) + Math.random().toString(36).slice(2, 5), from, text, at: nowIso(), ...extra }); saveMsgs(); if (view === 'chat') renderChat(); }
+const md = s => esc(s).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>');
+const nrm = s => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+function whenTxt(t) { return `${desc(t)}${t.time ? ' · ' + t.time : ''}`; }
+function renderChat() {
+  let h = '<div class="chat">', lastDay = '';
+  if (!msgs.length) h += `<div class="msg bot tx">¡Hola! Soy tu asistente de tareas 👋
+Mandame un audio o escribime y lo agendo. Por ejemplo:
+• “Contar bolsas todos los martes a las 14”
+• “Avisame en 10 minutos de llamar a Edu”
+• “¿Qué tengo hoy?”
+• “Ya hice contar bolsas”
+• “Borrá contar bolsas”</div>`;
+  for (const m of msgs) {
+    const day = m.at.slice(0, 10); if (day !== lastDay) { lastDay = day; h += `<div style="align-self:center;font-size:12px;color:var(--mut);background:var(--card);padding:3px 10px;border-radius:10px">${fmtDate(day)}</div>`; }
+    let body = `<span class="tx">${md(m.text)}</span>`;
+    const t = m.taskId && tasks.find(x => x.id === m.taskId);
+    if (m.kind === 'task') {
+      body += t ? `<div class="tcard"><b>${esc(t.title)}</b><small>${whenTxt(t)}${t.repeat !== 'none' ? ' 🔁' : ''}</small></div>
+        <div class="acts"><button data-act="edit" data-id="${t.id}">✏️ Editar</button><button data-act="cal" data-id="${t.id}">📅 Calendar</button><button data-act="undo" data-id="${t.id}" data-m="${m.id}">↩️ Deshacer</button></div>`
+        : '<div class="tcard"><small>Tarea eliminada</small></div>';
+    }
+    if (m.kind === 'alert' && t) body += isDone(t, m.d) ? `<div class="acts"><small style="color:var(--mint)">${doneLabel(t, m.d)}</small></div>` : `<div class="acts"><button data-act="done" data-id="${t.id}" data-m="${m.d}">✓ Hecha</button><button data-act="snooze" data-id="${t.id}">⏰ +10 min</button></div>`;
+    if (m.kind === 'list' && m.ids) body += '<div class="acts">' + m.ids.map(([id, d]) => { const x = tasks.find(y => y.id === id); return x && !isDone(x, d) ? `<button data-act="done" data-id="${id}" data-m="${d}">✓ ${esc(x.title.slice(0, 22))}</button>` : ''; }).join('') + '</div>';
+    h += `<div class="msg ${m.from}">${body}<span class="at">${m.at.slice(11, 16)}</span></div>`;
+  }
+  h += '</div>';
+  $('#list').innerHTML = h;
+  requestAnimationFrame(() => window.scrollTo(0, document.body.scrollHeight));
+}
+function markDone(t, d) {
+  d = d || today(); const at = nowIso();
+  if (t.repeat === 'none') { t.done = true; t.doneAt = at; } else { t.doneLog = t.doneLog || {}; t.doneLog[d] = at; }
+  save();
+}
+function chatAction(act, id, extra) {
+  const t = tasks.find(x => x.id === id);
+  if (act === 'edit' && t) return openForm(t);
+  if (act === 'cal' && t) return openCal(t);
+  if (act === 'undo' && t) { tasks = tasks.filter(x => x !== t); save(); say('bot', `Listo, saqué “${t.title}”.`); return; }
+  if (act === 'done' && t) { markDone(t, extra); if (navigator.vibrate) navigator.vibrate(30); say('bot', `✅ Marqué **${t.title}** como hecha (${hhmm(nowIso())}).`); return; }
+  if (act === 'snooze' && t) {
+    const d = new Date(Date.now() + 10 * 60000);
+    const n = { title: t.title, repeat: 'none', days: [], date: ymd(d), time: `${pad(d.getHours())}:${pad(d.getMinutes())}`, id: Date.now().toString(36) + 'z', created: today(), done: false };
+    tasks.push(n); save(); say('bot', `Te lo vuelvo a recordar a las **${n.time}** 👍`); return;
+  }
+}
+function findTask(q) {
+  const words = nrm(q).replace(/[^a-z0-9ñ ]/g, ' ').split(/\s+/).filter(w => w.length > 2 && !['las', 'los', 'del', 'que', 'tarea', 'como', 'hecha', 'hecho'].includes(w));
+  if (!words.length) return null;
+  let best = null, bs = 0;
+  for (const t of tasks) {
+    const tt = nrm(t.title); let sc = words.filter(w => tt.includes(w)).length / words.length;
+    if (!isDone(t, today())) sc += 0.1; if (occurs(t, today())) sc += 0.1;
+    if (sc > bs) { bs = sc; best = t; }
+  }
+  return bs >= 0.45 ? best : null;
+}
+function listFor(s, label) {
+  const items = tasks.filter(t => occurs(t, s) || (s === today() && t.repeat === 'none' && ((!t.date && !t.done) || (t.date && t.date < s && !t.done))))
+    .sort((a, b) => tMin(a) - tMin(b));
+  if (!items.length) return say('bot', `No tenés nada para ${label} 🙌`);
+  const pend = items.filter(t => !isDone(t, s)), done = items.filter(t => isDone(t, s));
+  let txt = `📋 **${label[0].toUpperCase() + label.slice(1)}** (${pend.length} pendiente${pend.length === 1 ? '' : 's'}):`;
+  for (const t of pend) txt += `\n• ${t.time ? t.time + ' – ' : ''}${t.title}${t.date && t.date < s ? ' (atrasada)' : ''}`;
+  if (done.length) txt += `\n\n✅ Hechas:` + done.map(t => `\n• ${t.title} (${hhmm(doneAt(t, s)) || '✓'})`).join('');
+  say('bot', txt, { kind: 'list', ids: pend.map(t => [t.id, t.repeat === 'none' ? '' : s]) });
+}
+function bot(text) {
+  const n = nrm(text).replace(/[¿?¡!.,]/g, ' ').replace(/\s+/g, ' ').trim();
+  if (/^(hola|buenas|buen dia|buenas tardes|buenas noches|hey)\b/.test(n) && n.split(' ').length <= 3) return say('bot', '¡Hola! ¿Qué querés que agende? 🙂');
+  if (/^(gracias|genial|perfecto|dale|ok|joya|barbaro)\b/.test(n) && n.split(' ').length <= 3) return say('bot', '¡De nada! 👍');
+  if (/\b(ayuda|que podes hacer|como funciona)\b/.test(n)) { msgs = msgs.filter(m => m.from); return say('bot', 'Podés decirme:\n• Una tarea con día y hora: “revisar cajas de lunes a viernes a las 9”\n• Algo para dentro de un rato: “en 15 minutos llamar a Edu”\n• “¿Qué tengo hoy?” o “¿qué tengo mañana?”\n• “Ya hice …” para marcarla\n• “Borrá …” para eliminarla'); }
+  if (/\b(que tengo|que hay|que me (toca|falta|queda)|mis tareas|pendientes|agenda)\b/.test(n)) {
+    if (/\bpasado manana\b/.test(n)) { const d = new Date(); d.setDate(d.getDate() + 2); return listFor(ymd(d), 'pasado mañana'); }
+    if (/\bmanana\b/.test(n)) { const d = new Date(); d.setDate(d.getDate() + 1); return listFor(ymd(d), 'mañana'); }
+    return listFor(today(), 'hoy');
+  }
+  let m = n.match(/^(?:ya\s+)?(?:hice|termine|complete|listo|hecho|hecha|marca(?:r|me)?(?:\s+como\s+hech[ao])?|tacha(?:r|me)?)\s+(?:la\s+tarea\s+|lo\s+de\s+|el\s+|la\s+|de\s+)?(.+)$/);
+  if (m) { const t = findTask(m[1]); if (!t) return say('bot', `No encontré una tarea que coincida con “${m[1]}”. ¿Cómo se llama?`); markDone(t, today()); return say('bot', `✅ ¡Bien! Marqué **${t.title}** como hecha a las ${hhmm(nowIso())}.`); }
+  m = n.match(/^(?:borra(?:r|me)?|elimina(?:r|me)?|cancela(?:r|me)?|saca(?:r|me)?)\s+(?:la\s+tarea\s+|el\s+recordatorio\s+|lo\s+de\s+|la\s+|el\s+)?(.+)$/);
+  if (m) { const t = findTask(m[1]); if (!t) return say('bot', `No encontré “${m[1]}” entre tus tareas.`); tasks = tasks.filter(x => x !== t); save(); return say('bot', `🗑️ Borré **${t.title}**.`); }
+  // Crear tarea
+  const p = parseTarea(text);
+  const t = { ...p, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created: today(), done: false, doneLog: {} };
+  delete t.rel; tasks.push(t); save(); setTimeout(tick, 500);
+  const intro = p.time ? (p.rel ? `Dale, te aviso a las **${p.time}** ⏰` : 'Listo, agendado ✅') : 'Anotado ✅';
+  say('bot', intro, { kind: 'task', taskId: t.id });
+  if (p.time && 'Notification' in window && Notification.permission === 'default') setTimeout(askNotif, 800);
+}
 
 // ---------- Notificaciones ----------
 function bellIcon() { $('#bell').textContent = ('Notification' in window && Notification.permission === 'granted') ? '🔔' : '🔕'; }
@@ -318,6 +430,7 @@ $('#bell').onclick = () => {
 };
 async function fire(t) {
   const body = `${t.time} · ${desc(t)}`;
+  say('bot', `⏰ **Recordatorio:** ${t.title}`, { kind: 'alert', taskId: t.id, d: today() });
   toast(`⏰ ${t.title}`, 8000); if (navigator.vibrate) navigator.vibrate([300, 150, 300, 150, 300]);
   if ('Notification' in window && Notification.permission === 'granted') {
     const opt = { body, icon: 'icon-192.png', badge: 'icon-192.png', tag: t.id + today(), vibrate: [300, 150, 300], requireInteraction: true };
