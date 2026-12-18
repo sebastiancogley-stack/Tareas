@@ -223,7 +223,7 @@ $('#saveBtn').onclick = () => {
   readForm(); if (!form.title) return toast('Poné un nombre a la tarea');
   if (form.repeat === 'weekly' && !form.days.length) return toast('Elegí al menos un día');
   if (editing) Object.assign(editing, form); else tasks.push({ ...form, id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), created: today(), done: false, doneDates: [] });
-  save(); $('#dlg').close(); render();
+  save(); $('#dlg').close(); render(); setTimeout(tick, 500);
   toast(`✓ ${form.title} · ${desc(form)}${form.time ? ' ' + form.time : ''}`);
   if (form.time && 'Notification' in window && Notification.permission === 'default') askNotif();
 };

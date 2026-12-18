@@ -48,9 +48,17 @@
       if (h > 23 || mi > 59) return false;
       res.time = `${pad(h)}:${pad(mi)}`;
     };
-    take(/\b(?:al\s+)?mediodia\b/, () => { res.time = '12:00'; });
-    take(/\b(?:a\s+la\s+)?medianoche\b/, () => { res.time = '00:00'; });
-    take(new RegExp(`\\b(?:a\\s+eso\\s+de\\s+las?|sobre\\s+las?|a\\s+las?|tipo)\\s+${H}(?:[:.](\\d{2}))?\\s*(?:hs?|hrs?|horas)?(?![a-z0-9])${FRAC}${MER}`), m => setTime(m[1], m[2], m[3], m[4]));
+    // Relativo: "en 5 minutos", "dentro de media hora", "en una hora y media"
+    const NW = { un: 1, una: 1, uno: 1, dos: 2, tres: 3, cuatro: 4, cinco: 5, seis: 6, siete: 7, ocho: 8, nueve: 9, diez: 10, quince: 15, veinte: 20, treinta: 30, cuarenta: 40, cincuenta: 50 };
+    const setRel = mins => { const d = new Date(now.getTime() + mins * 60000); res.date = ymd(d); res.time = `${pad(d.getHours())}:${pad(d.getMinutes())}`; res.rel = true; };
+    take(/\b(?:en|dentro\s+de)\s+(?:(\d+|un|una|uno|dos|tres|cuatro|cinco|seis|siete|ocho|nueve|diez|quince|veinte|treinta|cuarenta|cincuenta)\s+(minutos?|mins?|horas?|hs?)(\s+y\s+media)?|(media\s+hora)|(un\s+cuarto\s+de\s+hora)|(un\s+ratito|un\s+rato))\b/, m => {
+      if (m[4]) return setRel(30); if (m[5]) return setRel(15); if (m[6]) return setRel(m[6].includes('ratito') ? 10 : 30);
+      const q = NW[m[1]] ?? +m[1]; if (!q) return false;
+      setRel(/^h/.test(m[2]) ? q * 60 + (m[3] ? 30 : 0) : q);
+    });
+    if (!res.time) take(/\b(?:al\s+)?mediodia\b/, () => { res.time = '12:00'; });
+    if (!res.time) take(/\b(?:a\s+la\s+)?medianoche\b/, () => { res.time = '00:00'; });
+    if (!res.time) take(new RegExp(`\\b(?:a\\s+eso\\s+de\\s+las?|sobre\\s+las?|a\\s+las?|tipo)\\s+${H}(?:[:.](\\d{2}))?\\s*(?:hs?|hrs?|horas)?(?![a-z0-9])${FRAC}${MER}`), m => setTime(m[1], m[2], m[3], m[4]));
     if (!res.time) take(new RegExp(`\\b(\\d{1,2})(?:[:.](\\d{2}))?\\s*(?:hs|hrs|horas|h)(?![a-z])${FRAC}${MER}`), m => setTime(m[1], m[2], m[3], m[4]));
     if (!res.time) take(new RegExp(`\\b(\\d{1,2}):(\\d{2})\\b${MER}`), m => setTime(m[1], m[2], null, m[3]));
 
