@@ -222,6 +222,11 @@ export default {
     if (url.pathname === '/setup') {
       const r = await tg(env, 'setWebhook', { url: `${url.origin}/tg`, secret_token: await secretOf(env), allowed_updates: ['message', 'callback_query'], drop_pending_updates: true });
       await tg(env, 'setMyCommands', { commands: [{ command: 'hoy', description: 'Tareas de hoy' }, { command: 'manana', description: 'Tareas de mañana' }, { command: 'semana', description: 'Próximos 7 días' }, { command: 'todas', description: 'Todas las tareas' }, { command: 'ayuda', description: 'Cómo usarme' }] });
+      if (!r.ok) {
+        const tOk = /^\d{6,}:[\w-]{30,}$/.test(env.TELEGRAM_TOKEN), gOk = /^AIza[\w-]{30,}$/.test(env.GEMINI_KEY);
+        const swapped = /^AIza/.test(env.TELEGRAM_TOKEN) && /^\d+:/.test(env.GEMINI_KEY);
+        return new Response(`❌ Telegram rechazó el token (${r.description}).\nFormato TELEGRAM_TOKEN: ${tOk ? 'parece correcto (quizás revocado o de otro bot)' : 'NO parece un token de bot'}\nFormato GEMINI_KEY: ${gOk ? 'parece correcto' : 'NO parece una clave de Gemini'}${swapped ? '\n⚠️ Parece que las dos claves están invertidas.' : ''}`, { headers: { 'content-type': 'text/plain; charset=utf-8' } });
+      }
       const me = await tg(env, 'getMe', {});
       return new Response(r.ok ? `✅ Listo. Abrí Telegram y mandale /start a @${me.result?.username}` : 'Error: ' + JSON.stringify(r), { headers: { 'content-type': 'text/plain; charset=utf-8' } });
     }
