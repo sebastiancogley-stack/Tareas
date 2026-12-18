@@ -211,8 +211,12 @@ async function tick(env) {
   if (changed) await S.save(st);
 }
 
+// Limpia espacios, saltos de línea o comillas pegadas sin querer en los secretos
+const cleanEnv = env => ({ ...env, TELEGRAM_TOKEN: String(env.TELEGRAM_TOKEN || '').replace(/[\s"']/g, '').replace(/^bot/, ''), GEMINI_KEY: String(env.GEMINI_KEY || '').replace(/[\s"']/g, ''), STORE: env.STORE });
+
 export default {
   async fetch(req, env, ctx) {
+    env = cleanEnv(env);
     const url = new URL(req.url);
     if (!env.TELEGRAM_TOKEN || !env.GEMINI_KEY) return new Response('Faltan los secretos TELEGRAM_TOKEN y/o GEMINI_KEY', { status: 500 });
     if (url.pathname === '/setup') {
@@ -232,5 +236,5 @@ export default {
     }
     return new Response('Bot Mis Tareas funcionando ✅ — entrá a /setup una vez para conectarlo con Telegram.', { headers: { 'content-type': 'text/plain; charset=utf-8' } });
   },
-  async scheduled(ev, env, ctx) { ctx.waitUntil(tick(env)); },
+  async scheduled(ev, env, ctx) { ctx.waitUntil(tick(cleanEnv(env))); },
 };
